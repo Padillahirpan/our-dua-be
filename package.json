@@ -1,0 +1,32 @@
+{
+  "name": "our-dua-be",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun --watch index.ts",
+    "migrate:generate": "drizzle-kit generate",
+    "migrate:push": "drizzle-kit push",
+    "migrate:studio": "drizzle-kit studio",
+    "seed": "bun seed.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.5",
+    "drizzle-kit": "^0.31.8"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "^1.2.0",
+    "@scalar/hono-api-reference": "^0.9.30",
+    "@scalar/openapi-to-markdown": "^0.3.12",
+    "@types/jsonwebtoken": "^9.0.10",
+    "bcrypt": "^6.0.0",
+    "drizzle-orm": "^0.45.1",
+    "hono": "^4.11.3",
+    "jsonwebtoken": "^9.0.3",
+    "postgres": "^3.4.7",
+    "zod": "^4.3.5"
+  }
+}

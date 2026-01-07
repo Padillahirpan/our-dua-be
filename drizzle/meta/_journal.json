@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1767709195908,
+      "tag": "0000_fair_jubilee",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1767713860515,
+      "tag": "0001_condemned_zodiak",
+      "breakpoints": true
+    }
+  ]
+}
