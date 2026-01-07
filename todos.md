@@ -41,11 +41,42 @@ All tasks completed! 🎉
   - [x] Test bookmarks with JWT authentication (add, get, remove)
   - [x] Test bookmarks with device ID for guest users (add, get, remove)
   - [x] Verify data isolation between different auth methods
+- [x] Implement Prayer CRUD Operations | Done: 01-07-2026
+  - [x] Add POST /api/prayers - Create new prayer (JWT auth required)
+    - Implemented with Zod validation
+    - Required fields: category_id, title, arabic, latin, translation
+    - Optional fields: source, benefit
+    - Tests: Create success, missing fields (400), no auth (401), invalid category (404)
+  - [x] Add PUT /api/prayers/:id - Update prayer (JWT auth required)
+    - Partial updates supported (all fields optional)
+    - Validates prayer existence and category validity
+    - Tests: Update success, update non-existent (404), no auth (401), invalid category (404)
+  - [x] Add DELETE /api/prayers/:id - Delete prayer (JWT auth required)
+    - Cascade delete: removes associated bookmarks first
+    - Tests: Delete success, verify deleted (404), delete non-existent (404), no auth (401), invalid ID (400)
+  - [x] Add request validation schemas (Zod)
+    - All endpoints use OpenAPI Zod schemas
+    - Automatic request/response validation
+  - [x] Update OpenAPI documentation
+    - All CRUD operations documented at /scalar
+    - Auto-generated from route definitions
+  - [x] Test all CRUD endpoints with curl
+    - POST: 5 test scenarios passed
+    - PUT: 5 test scenarios passed
+    - DELETE: 5 test scenarios passed
+  - [x] Test authorization (only authenticated users can create/update/delete)
+    - Verified JWT required for all write operations
+    - Public access remains for GET operations
 
 ## Next Steps
 All core features implemented and tested! 🎉
 
-Potential enhancements:
+Recent enhancements:
+- ✅ Complete Prayer CRUD operations (Create, Read, Update, Delete)
+- ✅ JWT authentication for all write operations
+- ✅ OpenAPI/Swagger documentation for all endpoints
+
+Potential future enhancements:
 - Add more prayers to the database via seed script
 - Implement refresh token mechanism for JWT
 - Add password reset functionality
@@ -53,4 +84,7 @@ Potential enhancements:
 - Add pagination for prayers and bookmarks lists
 - Implement search functionality with better indexing
 - Add user profile update endpoints
+- Add admin role system for role-based access control
+- Add audit logging for CRUD operations
+- Export/import functionality for prayers data
 

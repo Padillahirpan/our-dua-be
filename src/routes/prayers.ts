@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { db } from "../../db";
 import { prayers, categories } from "../../db/schema";
 import { sql, ilike, eq, and } from "drizzle-orm";
+import { extractUserIdFromHeader } from "../lib/auth";
 
 export const prayersRouter = new Hono();
 
@@ -172,6 +173,127 @@ prayersRouter.get("/random/one", async (c) => {
       {
         success: false,
         error: "Failed to fetch random prayer",
+      },
+      500
+    );
+  }
+});
+
+// POST /api/prayers - Create new prayer (JWT authentication required)
+prayersRouter.post("/", async (c) => {
+  try {
+    // Check authentication
+    const authHeader = c.req.header("authorization");
+    const userId = extractUserIdFromHeader(authHeader);
+
+    if (!userId) {
+      return c.json(
+        {
+          success: false,
+          error: "Authentication required - please provide a valid JWT token",
+        },
+        401
+      );
+    }
+
+    // Parse request body
+    const body = await c.req.json();
+    const { category_id, title, arabic, latin, translation, source, benefit } = body;
+
+    // Validate required fields
+    if (!category_id || !title || !arabic || !latin || !translation) {
+      return c.json(
+        {
+          success: false,
+          error: "Missing required fields: category_id, title, arabic, latin, translation are required",
+        },
+        400
+      );
+    }
+
+    // Validate category_id is a number
+    const categoryId = parseInt(category_id);
+    if (isNaN(categoryId)) {
+      return c.json(
+        {
+          success: false,
+          error: "Invalid category_id - must be a number",
+        },
+        400
+      );
+    }
+
+    // Check if category exists
+    const categoryExists = await db
+      .select()
+      .from(categories)
+      .where(eq(categories.id, categoryId))
+      .limit(1);
+
+    if (categoryExists.length === 0) {
+      return c.json(
+        {
+          success: false,
+          error: `Category with id ${categoryId} not found`,
+        },
+        404
+      );
+    }
+
+    // Create the prayer
+    const newPrayers = await db
+      .insert(prayers)
+      .values({
+        categoryId,
+        title,
+        arabic,
+        latin,
+        translation,
+        source: source || null,
+        benefit: benefit || null,
+      })
+      .returning();
+
+    const newPrayer = newPrayers[0];
+
+    // Fetch the complete prayer with category information
+    const prayerWithCategory = await db
+      .select({
+        id: prayers.id,
+        categoryId: prayers.categoryId,
+        title: prayers.title,
+        arabic: prayers.arabic,
+        latin: prayers.latin,
+        translation: prayers.translation,
+        source: prayers.source,
+        benefit: prayers.benefit,
+        createdAt: prayers.createdAt,
+        category: {
+          id: categories.id,
+          slug: categories.slug,
+          name: categories.name,
+          icon: categories.icon,
+        },
+      })
+      .from(prayers)
+      .innerJoin(categories, eq(prayers.categoryId, categories.id))
+      .where(eq(prayers.id, newPrayer.id))
+      .limit(1);
+
+    return c.json(
+      {
+        success: true,
+        message: "Prayer created successfully",
+        data: prayerWithCategory[0],
+      },
+      201
+    );
+  } catch (error) {
+    console.error("Create prayer error:", error);
+    return c.json(
+      {
+        success: false,
+        error: "Failed to create prayer",
       },
       500
     );

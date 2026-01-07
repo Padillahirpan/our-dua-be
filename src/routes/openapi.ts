@@ -760,6 +760,464 @@ app.openapi(getRandomPrayerRoute, async (c) => {
   }
 });
 
+const createPrayerRoute = createRoute({
+  method: "post",
+  path: "/api/prayers",
+  tags: ["Prayers"],
+  summary: "Create a new prayer",
+  description: "Create a new prayer (requires JWT authentication)",
+  request: {
+    header: z.object({
+      authorization: z.string().describe("Bearer JWT token"),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            category_id: z.number().describe("Category ID"),
+            title: z.string().min(1).describe("Prayer title"),
+            arabic: z.string().min(1).describe("Arabic text"),
+            latin: z.string().min(1).describe("Latin transliteration"),
+            translation: z.string().min(1).describe("Indonesian translation"),
+            source: z.string().optional().describe("Source/hadith reference"),
+            benefit: z.string().optional().describe("Benefits/virtues"),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(true),
+            message: z.string(),
+            data: PrayerSchema,
+          }),
+        },
+      },
+      description: "Prayer created successfully",
+    },
+    400: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Invalid request or validation error",
+    },
+    401: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Unauthorized - invalid or missing token",
+    },
+    404: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Category not found",
+    },
+    500: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Internal server error",
+    },
+  },
+});
+
+app.openapi(createPrayerRoute, async (c) => {
+  try {
+    // Check authentication
+    const authHeader = c.req.header("authorization");
+    const userId = extractUserIdFromHeader(authHeader);
+
+    if (!userId) {
+      return c.json(
+        { success: false, error: "Authentication required - please provide a valid JWT token" },
+        401
+      );
+    }
+
+    // Parse and validate request body
+    const body = c.req.valid("json");
+    const { category_id, title, arabic, latin, translation, source, benefit } = body;
+
+    // Check if category exists
+    const categoryExists = await db
+      .select()
+      .from(categories)
+      .where(eq(categories.id, category_id))
+      .limit(1);
+
+    if (categoryExists.length === 0) {
+      return c.json(
+        { success: false, error: `Category with id ${category_id} not found` },
+        404
+      );
+    }
+
+    // Create the prayer
+    const newPrayers = await db
+      .insert(prayers)
+      .values({
+        categoryId: category_id,
+        title,
+        arabic,
+        latin,
+        translation,
+        source: source || null,
+        benefit: benefit || null,
+      })
+      .returning();
+
+    const newPrayer = newPrayers[0];
+
+    // Fetch the complete prayer with category information
+    const prayerWithCategory = await db
+      .select({
+        id: prayers.id,
+        categoryId: prayers.categoryId,
+        title: prayers.title,
+        arabic: prayers.arabic,
+        latin: prayers.latin,
+        translation: prayers.translation,
+        source: prayers.source,
+        benefit: prayers.benefit,
+        createdAt: prayers.createdAt,
+        category: {
+          id: categories.id,
+          slug: categories.slug,
+          name: categories.name,
+          icon: categories.icon,
+        },
+      })
+      .from(prayers)
+      .innerJoin(categories, eq(prayers.categoryId, categories.id))
+      .where(eq(prayers.id, newPrayer.id))
+      .limit(1);
+
+    return c.json(
+      {
+        success: true,
+        message: "Prayer created successfully",
+        data: prayerWithCategory[0],
+      },
+      201
+    );
+  } catch (error) {
+    console.error("Create prayer error:", error);
+    return c.json({ success: false, error: "Failed to create prayer" }, 500);
+  }
+});
+
+const updatePrayerRoute = createRoute({
+  method: "put",
+  path: "/api/prayers/{id}",
+  tags: ["Prayers"],
+  summary: "Update a prayer",
+  description: "Update an existing prayer (requires JWT authentication)",
+  request: {
+    params: z.object({
+      id: z.string().describe("Prayer ID"),
+    }),
+    header: z.object({
+      authorization: z.string().describe("Bearer JWT token"),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            category_id: z.number().optional().describe("Category ID"),
+            title: z.string().min(1).optional().describe("Prayer title"),
+            arabic: z.string().min(1).optional().describe("Arabic text"),
+            latin: z.string().min(1).optional().describe("Latin transliteration"),
+            translation: z.string().min(1).optional().describe("Indonesian translation"),
+            source: z.string().optional().describe("Source/hadith reference"),
+            benefit: z.string().optional().describe("Benefits/virtues"),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(true),
+            message: z.string(),
+            data: PrayerSchema,
+          }),
+        },
+      },
+      description: "Prayer updated successfully",
+    },
+    400: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Invalid request or validation error",
+    },
+    401: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Unauthorized - invalid or missing token",
+    },
+    404: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Prayer or category not found",
+    },
+    500: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Internal server error",
+    },
+  },
+});
+
+app.openapi(updatePrayerRoute, async (c) => {
+  try {
+    // Check authentication
+    const authHeader = c.req.header("authorization");
+    const userId = extractUserIdFromHeader(authHeader);
+
+    if (!userId) {
+      return c.json(
+        { success: false, error: "Authentication required - please provide a valid JWT token" },
+        401
+      );
+    }
+
+    // Get prayer ID from params
+    const prayerId = parseInt(c.req.param("id"));
+
+    if (isNaN(prayerId)) {
+      return c.json(
+        { success: false, error: "Invalid prayer ID" },
+        400
+      );
+    }
+
+    // Check if prayer exists
+    const prayerExists = await db
+      .select()
+      .from(prayers)
+      .where(eq(prayers.id, prayerId))
+      .limit(1);
+
+    if (prayerExists.length === 0) {
+      return c.json(
+        { success: false, error: `Prayer with id ${prayerId} not found` },
+        404
+      );
+    }
+
+    // Parse and validate request body
+    const body = c.req.valid("json");
+    const { category_id, title, arabic, latin, translation, source, benefit } = body;
+
+    // Build update object with only provided fields
+    const updateData: any = {};
+    if (category_id !== undefined) updateData.categoryId = category_id;
+    if (title !== undefined) updateData.title = title;
+    if (arabic !== undefined) updateData.arabic = arabic;
+    if (latin !== undefined) updateData.latin = latin;
+    if (translation !== undefined) updateData.translation = translation;
+    if (source !== undefined) updateData.source = source;
+    if (benefit !== undefined) updateData.benefit = benefit;
+
+    // Check if category exists if category_id is being updated
+    if (category_id !== undefined) {
+      const categoryExists = await db
+        .select()
+        .from(categories)
+        .where(eq(categories.id, category_id))
+        .limit(1);
+
+      if (categoryExists.length === 0) {
+        return c.json(
+          { success: false, error: `Category with id ${category_id} not found` },
+          404
+        );
+      }
+    }
+
+    // Update the prayer
+    await db
+      .update(prayers)
+      .set(updateData)
+      .where(eq(prayers.id, prayerId));
+
+    // Fetch the updated prayer with category information
+    const updatedPrayer = await db
+      .select({
+        id: prayers.id,
+        categoryId: prayers.categoryId,
+        title: prayers.title,
+        arabic: prayers.arabic,
+        latin: prayers.latin,
+        translation: prayers.translation,
+        source: prayers.source,
+        benefit: prayers.benefit,
+        createdAt: prayers.createdAt,
+        category: {
+          id: categories.id,
+          slug: categories.slug,
+          name: categories.name,
+          icon: categories.icon,
+        },
+      })
+      .from(prayers)
+      .innerJoin(categories, eq(prayers.categoryId, categories.id))
+      .where(eq(prayers.id, prayerId))
+      .limit(1);
+
+    return c.json({
+      success: true,
+      message: "Prayer updated successfully",
+      data: updatedPrayer[0],
+    });
+  } catch (error) {
+    console.error("Update prayer error:", error);
+    return c.json({ success: false, error: "Failed to update prayer" }, 500);
+  }
+});
+
+const deletePrayerRoute = createRoute({
+  method: "delete",
+  path: "/api/prayers/{id}",
+  tags: ["Prayers"],
+  summary: "Delete a prayer",
+  description: "Delete an existing prayer (requires JWT authentication)",
+  request: {
+    params: z.object({
+      id: z.string().describe("Prayer ID"),
+    }),
+    header: z.object({
+      authorization: z.string().describe("Bearer JWT token"),
+    }),
+  },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(true),
+            message: z.string(),
+          }),
+        },
+      },
+      description: "Prayer deleted successfully",
+    },
+    400: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Invalid request",
+    },
+    401: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Unauthorized - invalid or missing token",
+    },
+    404: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Prayer not found",
+    },
+    500: {
+      content: {
+        "application/json": {
+          schema: ErrorResponseSchema,
+        },
+      },
+      description: "Internal server error",
+    },
+  },
+});
+
+app.openapi(deletePrayerRoute, async (c) => {
+  try {
+    // Check authentication
+    const authHeader = c.req.header("authorization");
+    const userId = extractUserIdFromHeader(authHeader);
+
+    if (!userId) {
+      return c.json(
+        { success: false, error: "Authentication required - please provide a valid JWT token" },
+        401
+      );
+    }
+
+    // Get prayer ID from params
+    const prayerId = parseInt(c.req.param("id"));
+
+    if (isNaN(prayerId)) {
+      return c.json(
+        { success: false, error: "Invalid prayer ID" },
+        400
+      );
+    }
+
+    // Check if prayer exists
+    const prayerExists = await db
+      .select()
+      .from(prayers)
+      .where(eq(prayers.id, prayerId))
+      .limit(1);
+
+    if (prayerExists.length === 0) {
+      return c.json(
+        { success: false, error: `Prayer with id ${prayerId} not found` },
+        404
+      );
+    }
+
+    // Delete associated bookmarks first (foreign key constraint)
+    await db.delete(bookmarks).where(eq(bookmarks.prayerId, prayerId));
+
+    // Delete the prayer
+    await db.delete(prayers).where(eq(prayers.id, prayerId));
+
+    return c.json({
+      success: true,
+      message: "Prayer deleted successfully",
+    });
+  } catch (error) {
+    console.error("Delete prayer error:", error);
+    return c.json({ success: false, error: "Failed to delete prayer" }, 500);
+  }
+});
+
 // ============================================================
 // Bookmarks
 // ============================================================
