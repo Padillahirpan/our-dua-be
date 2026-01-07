@@ -1,0 +1,1 @@
+ALTER TABLE "prayers" ALTER COLUMN "source" DROP NOT NULL;

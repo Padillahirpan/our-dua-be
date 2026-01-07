@@ -486,4 +486,232 @@ app.openapi(meRoute, async (c) => {
   }
 });
 
+// ============================================================
+// Promote User to Admin
+// ============================================================
+const promoteToAdminRoute = createRoute({
+  method: "post",
+  path: "/api/auth/promote-admin",
+  tags: ["Authentication"],
+  summary: "Promote user to admin",
+  description: "Promote a user to admin role (requires admin authentication)",
+  request: {
+    header: z.object({
+      authorization: z.string().describe("Bearer JWT token"),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            username: z.string().optional().describe("Username of user to promote"),
+            userId: z.string().uuid().optional().describe("User ID of user to promote"),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(true),
+            message: z.string(),
+            data: z.object({
+              id: z.string().uuid(),
+              username: z.string(),
+              role: z.string(),
+            }),
+          }),
+        },
+      },
+      description: "User promoted to admin successfully",
+    },
+    400: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(false),
+            error: z.string(),
+          }),
+        },
+      },
+      description: "Invalid request - must provide username or userId",
+    },
+    401: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(false),
+            error: z.string(),
+          }),
+        },
+      },
+      description: "Unauthorized - invalid or missing token",
+    },
+    403: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(false),
+            error: z.string(),
+          }),
+        },
+      },
+      description: "Forbidden - admin access required",
+    },
+    404: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(false),
+            error: z.string(),
+          }),
+        },
+      },
+      description: "User not found",
+    },
+    500: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            success: z.literal(false),
+            error: z.string(),
+          }),
+        },
+      },
+      description: "Internal server error",
+    },
+  },
+});
+
+app.openapi(promoteToAdminRoute, async (c) => {
+  try {
+    // Check admin authentication
+    const authHeader = c.req.header("authorization");
+    const adminUserId = extractUserIdFromHeader(authHeader);
+
+    if (!adminUserId) {
+      return c.json(
+        {
+          success: false,
+          error: "Unauthorized - valid token required",
+        },
+        401
+      );
+    }
+
+    // Get requesting user and check if admin
+    const adminUser = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, adminUserId))
+      .limit(1);
+
+    if (adminUser.length === 0) {
+      return c.json(
+        {
+          success: false,
+          error: "Admin user not found",
+        },
+        404
+      );
+    }
+
+    if (adminUser[0].role !== "admin") {
+      return c.json(
+        {
+          success: false,
+          error: "Forbidden - admin access required",
+        },
+        403
+      );
+    }
+
+    // Parse request body
+    const body = c.req.valid("json");
+    const { username, userId } = body;
+
+    // Must provide either username or userId
+    if (!username && !userId) {
+      return c.json(
+        {
+          success: false,
+          error: "Must provide either username or userId",
+        },
+        400
+      );
+    }
+
+    // Find user to promote
+    let targetUser;
+    if (username) {
+      const found = await db
+        .select()
+        .from(users)
+        .where(eq(users.username, username))
+        .limit(1);
+      if (found.length > 0) {
+        targetUser = found[0];
+      }
+    } else if (userId) {
+      const found = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      if (found.length > 0) {
+        targetUser = found[0];
+      }
+    }
+
+    if (!targetUser) {
+      return c.json(
+        {
+          success: false,
+          error: "User not found",
+        },
+        404
+      );
+    }
+
+    // Check if user is already admin
+    if (targetUser.role === "admin") {
+      return c.json(
+        {
+          success: false,
+          error: "User is already an admin",
+        },
+        400
+      );
+    }
+
+    // Update user role to admin
+    const updated = await db
+      .update(users)
+      .set({ role: "admin" })
+      .where(eq(users.id, targetUser.id))
+      .returning();
+
+    return c.json({
+      success: true,
+      message: "User promoted to admin successfully",
+      data: {
+        id: updated[0].id,
+        username: updated[0].username || "N/A",
+        role: updated[0].role,
+      },
+    });
+  } catch (error) {
+    console.error("Promote to admin error:", error);
+    return c.json(
+      {
+        success: false,
+        error: "Failed to promote user to admin",
+      },
+      500
+    );
+  }
+});
+
 export default app;

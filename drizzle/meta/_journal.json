@@ -15,6 +15,20 @@
       "when": 1767713860515,
       "tag": "0001_condemned_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1767778840629,
+      "tag": "0002_complex_venom",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1767779874307,
+      "tag": "0003_quick_blizzard",
+      "breakpoints": true
     }
   ]
 }

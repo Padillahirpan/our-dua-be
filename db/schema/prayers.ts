@@ -10,7 +10,7 @@ export const prayers = pgTable("prayers", {
   arabic: text("arabic").notNull(),
   latin: text("latin").notNull(),
   translation: text("translation").notNull(),
-  source: varchar("source", { length: 255 }).notNull(),
+  source: varchar("source", { length: 255 }),
   benefit: text("benefit"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

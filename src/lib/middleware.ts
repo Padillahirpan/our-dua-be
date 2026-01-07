@@ -1,5 +1,8 @@
 import { Context, Next } from "hono";
 import { extractUserIdFromHeader } from "./auth";
+import { db } from "../db";
+import { users } from "../db/schema";
+import { eq } from "drizzle-orm";
 
 /**
  * Authentication middleware
@@ -21,6 +24,59 @@ export async function authMiddleware(c: Context, next: Next) {
 
   // Set userId in context for use in route handlers
   c.set("userId", userId);
+
+  await next();
+}
+
+/**
+ * Admin middleware
+ * Verifies JWT token and checks if user has admin role
+ */
+export async function adminMiddleware(c: Context, next: Next) {
+  const authHeader = c.req.header("authorization");
+  const userId = extractUserIdFromHeader(authHeader);
+
+  if (!userId) {
+    return c.json(
+      {
+        success: false,
+        error: "Unauthorized - valid token required",
+      },
+      401
+    );
+  }
+
+  // Get user from database
+  const user = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (user.length === 0) {
+    return c.json(
+      {
+        success: false,
+        error: "User not found",
+      },
+      404
+    );
+  }
+
+  // Check if user has admin role
+  if (user[0].role !== "admin") {
+    return c.json(
+      {
+        success: false,
+        error: "Forbidden - admin access required",
+      },
+      403
+    );
+  }
+
+  // Set userId and isAdmin in context
+  c.set("userId", userId);
+  c.set("isAdmin", true);
 
   await next();
 }
@@ -56,4 +112,11 @@ export function getUserIdFromContext(c: Context): string {
  */
 export function isAuthenticated(c: Context): boolean {
   return c.get("isAuthenticated") === true;
+}
+
+/**
+ * Check if user is admin
+ */
+export function isAdmin(c: Context): boolean {
+  return c.get("isAdmin") === true;
 }
